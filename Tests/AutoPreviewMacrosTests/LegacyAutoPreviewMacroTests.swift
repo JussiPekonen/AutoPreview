@@ -1,3 +1,4 @@
+import SwiftSyntax
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
 import Testing
@@ -10,7 +11,14 @@ struct LegacyAutoPreviewMacroTests {
         "AutoPreview": LegacyAutoPreviewMacro.self
     ]
 
-    @Test("Expands on its own to just the PreviewProvider struct, as a peer declaration")
+    /// The unique name `assertMacroExpansion`'s own expansion context
+    /// generates for `hint` (the compiler's real one is a mangled `$s…`
+    /// name instead).
+    private func uniqueName(_ hint: String) -> String {
+        "__macro_local_\(hint.count)\(hint)fMu_"
+    }
+
+    @Test("Expands on its own to just the PreviewProvider struct, after the struct")
     func expansion() {
         assertMacroExpansion(
             """
@@ -32,7 +40,7 @@ struct LegacyAutoPreviewMacroTests {
         )
     }
 
-    @Test("Works when attached to an extension declaring AutoPreviewable conformance")
+    @Test("Expands after an extension, with a unique struct name")
     func expansionOnExtension() {
         assertMacroExpansion(
             """
@@ -42,6 +50,67 @@ struct LegacyAutoPreviewMacroTests {
             """,
             expandedSource: """
             extension GreetingCard: AutoPreviewable {
+            }
+
+            struct \(uniqueName("GreetingCard_Previews")): PreviewProvider {
+                static var previews: some View {
+                    GreetingCard.autoPreview()
+                }
+            }
+            """,
+            macros: testMacros
+        )
+    }
+
+    @Test("Expands after an extension of a qualified type, referring to it as written")
+    func expansionOnQualifiedExtension() {
+        assertMacroExpansion(
+            """
+            @AutoPreview
+            extension Feature.GreetingCard: AutoPreviewable {
+            }
+            """,
+            expandedSource: """
+            extension Feature.GreetingCard: AutoPreviewable {
+            }
+
+            struct \(uniqueName("Feature_GreetingCard_PreviewProvider")): PreviewProvider {
+                static var previews: some View {
+                    Feature.GreetingCard.autoPreview()
+                }
+            }
+            """,
+            macros: testMacros
+        )
+    }
+
+    @Test("Bases an extension's unique struct name on its extended type's name components", arguments: [
+        ("GreetingCard", "GreetingCard_Previews"),
+        ("Wrapper<GreetingCard>", "Wrapper_Previews"),
+        ("Feature.`GreetingCard`", "Feature_GreetingCard_PreviewProvider"),
+        ("App.Feature.GreetingCard", "App_Feature_GreetingCard_PreviewProvider"),
+        ("Feature.`Greeting Card`", "Feature_x2E__x60_Greeting_x20_Card_x60__Previews"),
+        ("[GreetingCard]", "_x5B_GreetingCard_x5D__Previews"),
+    ])
+    func uniqueNameHint(extendedType: String, hint: String) {
+        let type = TypeSyntax(stringLiteral: extendedType)
+        #expect(LegacyAutoPreviewMacro.uniqueNameHint(for: type) == hint)
+    }
+
+    @Test("Names a nested struct's PreviewProvider after the struct alone, right after it inside the enclosing type")
+    func expansionOnNestedType() {
+        assertMacroExpansion(
+            """
+            enum Feature {
+                @AutoPreview
+                struct GreetingCard {
+                }
+            }
+            """,
+            expandedSource: """
+            enum Feature {
+                struct GreetingCard {
+                }
 
                 struct GreetingCard_Previews: PreviewProvider {
                     static var previews: some View {
@@ -54,20 +123,24 @@ struct LegacyAutoPreviewMacroTests {
         )
     }
 
-    @Test("Names a qualified extended type's struct <super>_<sub>_PreviewProvider")
-    func expansionOnQualifiedExtension() {
+    @Test("Names a struct nested in an extension after the struct alone too")
+    func expansionInsideExtension() {
         assertMacroExpansion(
             """
-            @AutoPreview
-            extension Feature.GreetingCard: AutoPreviewable {
+            extension App.Feature {
+                @AutoPreview
+                struct GreetingCard {
+                }
             }
             """,
             expandedSource: """
-            extension Feature.GreetingCard: AutoPreviewable {
+            extension App.Feature {
+                struct GreetingCard {
+                }
 
-                struct Feature_GreetingCard_PreviewProvider: PreviewProvider {
+                struct GreetingCard_Previews: PreviewProvider {
                     static var previews: some View {
-                        Feature.GreetingCard.autoPreview()
+                        GreetingCard.autoPreview()
                     }
                 }
             }
@@ -76,7 +149,7 @@ struct LegacyAutoPreviewMacroTests {
         )
     }
 
-    @Test("Names a backtick-escaped keyword type's struct after its bare name")
+    @Test("Names a backtick-escaped keyword struct's PreviewProvider after its bare name")
     func expansionOnKeywordNamedType() {
         assertMacroExpansion(
             """
@@ -98,7 +171,7 @@ struct LegacyAutoPreviewMacroTests {
         )
     }
 
-    @Test("Wraps a raw-identifier type's struct name in backticks")
+    @Test("Wraps a raw-identifier struct's PreviewProvider name in backticks")
     func expansionOnRawIdentifierType() {
         assertMacroExpansion(
             """
@@ -120,61 +193,7 @@ struct LegacyAutoPreviewMacroTests {
         )
     }
 
-    @Test("Names an unusual extended type's struct after its name components, or escapes it if it has none", arguments: [
-        ("Wrapper<GreetingCard>", "Wrapper_Previews"),
-        ("Feature.`GreetingCard`", "Feature_GreetingCard_PreviewProvider"),
-        ("Feature.`Greeting Card`", "`Feature_Greeting Card_PreviewProvider`"),
-        ("App.Feature.GreetingCard", "App_Feature_GreetingCard_PreviewProvider"),
-        ("[GreetingCard]", "_x5B_GreetingCard_x5D__Previews"),
-    ])
-    func expansionOnUnusualExtendedType(extendedType: String, structName: String) {
-        assertMacroExpansion(
-            """
-            @AutoPreview
-            extension \(extendedType): AutoPreviewable {
-            }
-            """,
-            expandedSource: """
-            extension \(extendedType): AutoPreviewable {
-
-                struct \(structName): PreviewProvider {
-                    static var previews: some View {
-                        \(extendedType).autoPreview()
-                    }
-                }
-            }
-            """,
-            macros: testMacros
-        )
-    }
-
-    @Test("Counts an enclosing extension's extended type as part of a nested type's name")
-    func expansionInsideExtension() {
-        assertMacroExpansion(
-            """
-            extension App.Feature {
-                @AutoPreview
-                struct GreetingCard {
-                }
-            }
-            """,
-            expandedSource: """
-            extension App.Feature {
-                struct GreetingCard {
-
-                    struct App_Feature_GreetingCard_PreviewProvider: PreviewProvider {
-                        static var previews: some View {
-                            GreetingCard.autoPreview()
-                        }
-                    }
-                }
-            }
-            """,
-            macros: testMacros
-        )
-    }
-
-    @Test("Treats a type declared inside a function as top-level")
+    @Test("Expands a struct declared inside a function after it, in the function body")
     func expansionOnLocalType() {
         assertMacroExpansion(
             """
@@ -211,6 +230,29 @@ struct LegacyAutoPreviewMacroTests {
         #expect(Set(sanitized).count == spellings.count)
     }
 
+    @Test("Attaching to a class, enum, or actor emits an error and expands to nothing", arguments: ["class", "enum", "actor"])
+    func nonStructTypeEmitsDiagnostic(keyword: String) {
+        assertMacroExpansion(
+            """
+            @AutoPreview
+            \(keyword) GreetingCard {
+            }
+            """,
+            expandedSource: """
+            \(keyword) GreetingCard {
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@AutoPreview can only be attached to a struct or an extension of a struct",
+                    line: 1,
+                    column: 1
+                )
+            ],
+            macros: testMacros
+        )
+    }
+
     @Test("Attaching to something that names no type at all emits an error and expands to nothing")
     func nonTypeDeclarationEmitsDiagnostic() {
         assertMacroExpansion(
@@ -223,7 +265,7 @@ struct LegacyAutoPreviewMacroTests {
             """,
             diagnostics: [
                 DiagnosticSpec(
-                    message: "@AutoPreview can only be attached to a struct, class, enum, actor, or extension declaration",
+                    message: "@AutoPreview can only be attached to a struct or an extension of a struct",
                     line: 1,
                     column: 1
                 )

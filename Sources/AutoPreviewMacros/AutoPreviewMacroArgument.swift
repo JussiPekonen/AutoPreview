@@ -5,47 +5,45 @@ import SwiftSyntaxMacros
 
 /// Parsing shared by every `@AutoPreview`-family macro implementation:
 /// both `AutoPreviewMacro` (the normal implementation) and
-/// `LegacyAutoPreviewMacro` are attached directly to the type (or an
-/// extension of it) they preview, and need to diagnose the exact same
-/// misuse — attaching to something that names no type at all — so that
-/// logic lives here once rather than in each.
+/// `LegacyAutoPreviewMacro` are attached directly to a struct (or an
+/// extension of one) they preview, and need to diagnose the exact same
+/// misuse — attaching to anything else — so that logic lives here once
+/// rather than in each.
 enum AutoPreviewMacroArgument {
     /// Extracts the name of the type `@AutoPreview` is attached to,
     /// diagnosing and returning `nil` if it's attached to neither a
-    /// struct, class, enum, or actor declaration, nor an extension of one.
+    /// struct declaration nor an extension.
     ///
-    /// A type declaration's own *simple* name is always enough to refer
+    /// Whether an extension's extended type is actually a struct can't be
+    /// told from syntax alone, so the macro accepts any extension; the
+    /// build plugin only registers ones that resolve to a struct.
+    ///
+    /// A struct declaration's own *simple* name is always enough to refer
     /// to it — a peer macro's generated declarations are inserted as
-    /// siblings in the same scope as the attached one, so a type nested
+    /// siblings in the same scope as the attached one, so a struct nested
     /// inside e.g. `enum Feature` doesn't need (and can't spell) a
     /// qualified `Feature.GreetingCard` name to refer to itself;
     /// `GreetingCard` alone already resolves correctly from that scope.
     ///
     /// An extension's *extended type*, though, is used exactly as
-    /// written: extensions (unlike the type declarations they extend)
-    /// are routinely written at a different scope than the type itself —
-    /// often top-level, referring to a nested type by its qualified name
-    /// (`extension Feature.GreetingCard: AutoPreviewable { ... }`) — and
-    /// the peer declaration this macro generates is inserted alongside
-    /// the extension, in *that* scope, so it needs whatever spelling
-    /// resolves correctly from there. That spelling can contain dots,
-    /// which is exactly why `LegacyAutoPreviewMacro` still sanitizes it
-    /// before using it as (part of) a generated struct's name.
+    /// written: extensions are routinely written at a different scope
+    /// than the type itself — often top-level, referring to a nested type
+    /// by its qualified name (`extension Feature.GreetingCard:
+    /// AutoPreviewable { ... }`) — and the peer declaration this macro
+    /// generates is inserted right after the extension, in *that* scope,
+    /// so it needs whatever spelling resolves correctly from there.
     static func name(
         of declaration: some DeclSyntaxProtocol,
         in context: some MacroExpansionContext
     ) -> String? {
         let name =
             declaration.as(StructDeclSyntax.self)?.name.text
-            ?? declaration.as(ClassDeclSyntax.self)?.name.text
-            ?? declaration.as(EnumDeclSyntax.self)?.name.text
-            ?? declaration.as(ActorDeclSyntax.self)?.name.text
             ?? declaration.as(ExtensionDeclSyntax.self)?.extendedType.trimmedDescription
 
         guard let name else {
             let diagnostic = Diagnostic(
                 node: Syntax(declaration),
-                message: AutoPreviewDiagnostic.expectedNamedTypeDeclaration
+                message: AutoPreviewDiagnostic.expectedStructOrExtension
             )
             context.diagnose(diagnostic)
             return nil
@@ -66,10 +64,10 @@ enum AutoPreviewMacroArgument {
     /// `Namespace.MyView` and `Namespace_MyView`) never sanitize to the
     /// same name.
     ///
-    /// Only needed for an extension's extended type, which (unlike a type
-    /// declaration's own name) can be any type spelling at all — and only
-    /// when that spelling doesn't end in a plain identifier to name the
-    /// generated struct after instead (e.g. sugar like `[MyView]`).
+    /// Only needed for an extension's extended type, which (unlike a
+    /// struct's own name) can be any type spelling at all — and only when
+    /// that spelling isn't made of plain identifiers to base the unique
+    /// struct name on instead (e.g. sugar like `[MyView]`).
     static func sanitizedIdentifier(from typeName: String) -> String {
         typeName.unicodeScalars.map { scalar in
             if scalar == "_" {
@@ -106,12 +104,12 @@ enum AutoPreviewMacroArgument {
 }
 
 private enum AutoPreviewDiagnostic: String, DiagnosticMessage, Sendable {
-    case expectedNamedTypeDeclaration
+    case expectedStructOrExtension
 
     var message: String {
         switch self {
-        case .expectedNamedTypeDeclaration:
-            return "@AutoPreview can only be attached to a struct, class, enum, actor, or extension declaration"
+        case .expectedStructOrExtension:
+            return "@AutoPreview can only be attached to a struct or an extension of a struct"
         }
     }
 

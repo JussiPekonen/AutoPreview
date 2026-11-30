@@ -9,14 +9,15 @@ import SwiftSyntaxMacros
 /// after the templated view itself (its own written name, as the
 /// `#Preview`'s `name:` argument) rather than left unnamed.
 ///
-/// `@AutoPreview` is a *peer* macro — attached directly to the type it
+/// `@AutoPreview` is a *peer* macro — attached directly to the struct it
 /// previews (`@AutoPreview struct SomeView: ... { }`), or to an extension
-/// declaring its `AutoPreviewable` conformance (`@AutoPreview extension
-/// SomeView: AutoPreviewable { ... }`) — rather than a freestanding one
-/// that has to be separately invoked (`#AutoPreview(SomeView.self)`)
-/// wherever a preview is wanted. The generated declaration is inserted as
-/// a sibling of whichever declaration `@AutoPreview` is attached to, in
-/// that declaration's own scope, never inlined into its body.
+/// of it declaring its `AutoPreviewable` conformance (`@AutoPreview
+/// extension SomeView: AutoPreviewable { ... }`) — rather than a
+/// freestanding one that has to be separately invoked
+/// (`#AutoPreview(SomeView.self)`) wherever a preview is wanted. The
+/// generated declaration is always inserted right *after* whichever
+/// declaration `@AutoPreview` is attached to, in that declaration's own
+/// scope, never inside its body.
 ///
 /// Whether `#Preview(arguments:)` exists at all depends on which
 /// toolchain compiles the code — it isn't a runtime OS-version question,
@@ -47,7 +48,7 @@ import SwiftSyntaxMacros
 /// generic type parameter to constrain the way a freestanding macro's
 /// `<T: AutoPreviewable>(_ type: T.Type)` argument could — the compiler
 /// no longer rejects a non-conforming attachment before expansion runs.
-/// Attaching `@AutoPreview` to a type that doesn't conform to
+/// Attaching `@AutoPreview` to a struct that doesn't conform to
 /// `AutoPreviewable` simply fails to compile once the generated code
 /// below references `previewData`/`previewBuilder(data:)` on it.
 ///
@@ -63,7 +64,7 @@ import SwiftSyntaxMacros
 /// its own plain executable rather than as an in-process compiler plugin,
 /// so a SourceKit failure there fails one build step instead of taking
 /// down macro expansion itself.
-public struct AutoPreviewMacro: PeerMacro, MemberMacro, Sendable {
+public struct AutoPreviewMacro: PeerMacro, Sendable {
     public static func expansion(
         of node: AttributeSyntax,
         providingPeersOf declaration: some DeclSyntaxProtocol,
@@ -85,21 +86,5 @@ public struct AutoPreviewMacro: PeerMacro, MemberMacro, Sendable {
         return LegacyAutoPreviewMacro.peerDeclarations(forType: typeName, attachedTo: declaration, in: context)
         #endif
     }
-
-    /// Only the legacy expansion has members: an extension's
-    /// `PreviewProvider` struct, or a nested type's, which can't be a peer (see
-    /// `LegacyAutoPreviewMacro.memberDeclarations(attachedTo:in:)`). The
-    /// `#Preview` block is unnamed, so it's always a peer.
-    public static func expansion(
-        of node: AttributeSyntax,
-        providingMembersOf declaration: some DeclGroupSyntax,
-        conformingTo protocols: [TypeSyntax],
-        in context: some MacroExpansionContext
-    ) throws -> [DeclSyntax] {
-        #if swift(>=6.4)
-        return []
-        #else
-        return LegacyAutoPreviewMacro.memberDeclarations(attachedTo: declaration, in: context)
-        #endif
-    }
 }
+

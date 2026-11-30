@@ -5,83 +5,178 @@ import Testing
 
 @Suite("AutoPreviewableConformanceCollector")
 struct AutoPreviewableConformanceCollectorTests {
-    private func collect(_ source: String) -> [AutoPreviewableConformanceCollector.Conformance] {
-        let tree = Parser.parse(source: source)
+    private func collector(for source: String) -> AutoPreviewableConformanceCollector {
         let collector = AutoPreviewableConformanceCollector()
-        collector.walk(tree)
-        return collector.discoveredConformances
+        collector.walk(Parser.parse(source: source))
+        return collector
+    }
+
+    /// The names the generator would register for these source files.
+    private func conformingStructNames(_ sources: String...) -> [String] {
+        AutoPreviewableConformanceCollector.conformingStructNames(in: sources.map(collector(for:)))
     }
 
     @Test("Finds a top-level conforming struct")
     func topLevelStruct() {
-        let conformances = collect(
-            """
+        let collector = collector(
+            for: """
             struct GreetingCard: View, AutoPreviewable {
                 var body: some View { EmptyView() }
             }
             """
         )
-        #expect(conformances.map(\.simpleName) == ["GreetingCard"])
-        #expect(conformances.map(\.qualifiedName) == ["GreetingCard"])
+        #expect(collector.structConformances.map(\.simpleName) == ["GreetingCard"])
+        #expect(collector.structConformances.map(\.qualifiedName) == ["GreetingCard"])
+        #expect(AutoPreviewableConformanceCollector.conformingStructNames(in: [collector]) == ["GreetingCard"])
     }
 
-    @Test("Finds conformance declared via a separate extension")
+    @Test("Finds conformance declared via an extension of a struct")
     func conformanceViaExtension() {
-        let conformances = collect(
+        let names = conformingStructNames(
             """
             struct GreetingCard: View {
                 var body: some View { EmptyView() }
             }
 
             extension GreetingCard: AutoPreviewable {
-                static var previewData: [String: String] { [:] }
+                static var previewData: [PreviewData<String>] { [] }
                 static func previewBuilder(data: String) -> some View { EmptyView() }
             }
             """
         )
-        #expect(conformances.map(\.simpleName) == ["GreetingCard"])
-        #expect(conformances.map(\.qualifiedName) == ["GreetingCard"])
+        #expect(names == ["GreetingCard"])
     }
 
-    @Test("Reports the fully namespaced name for a nested conforming type")
-    func nestedTypeGetsQualifiedName() {
-        let conformances = collect(
+    @Test("Resolves an extension against a struct declared in another file")
+    func conformanceViaExtensionInAnotherFile() {
+        let names = conformingStructNames(
+            """
+            extension Feature.GreetingCard: AutoPreviewable {}
+            """,
             """
             enum Feature {
+                struct GreetingCard: View {
+                    var body: some View { EmptyView() }
+                }
+            }
+            """
+        )
+        #expect(names == ["Feature.GreetingCard"])
+    }
+
+    @Test("Ignores an extension of a type that isn't a struct declared in the target")
+    func extensionOfNonStructIsIgnored() {
+        let names = conformingStructNames(
+            """
+            class ClassView {}
+            enum EnumView {}
+            actor ActorView {}
+
+            extension ClassView: AutoPreviewable {}
+            extension EnumView: AutoPreviewable {}
+            extension ActorView: AutoPreviewable {}
+            extension SomeOtherModuleView: AutoPreviewable {}
+            """
+        )
+        #expect(names.isEmpty)
+    }
+
+    @Test("Matches an extension spelled with backticks against the struct's own spelling")
+    func extensionWithBackticksMatches() {
+        let names = conformingStructNames(
+            """
+            struct GreetingCard {}
+            extension `GreetingCard`: AutoPreviewable {}
+            """
+        )
+        #expect(names == ["`GreetingCard`"])
+    }
+
+    @Test("Reports the fully namespaced name for a nested conforming struct")
+    func nestedTypeGetsQualifiedName() {
+        let collector = collector(
+            for: """
+            enum Feature {
                 struct GreetingCard: AutoPreviewable {
-                    static var previewData: [String: String] { [:] }
+                    static var previewData: [PreviewData<String>] { [] }
                     static func previewBuilder(data: String) -> some View { EmptyView() }
                 }
             }
             """
         )
-        #expect(conformances.map(\.simpleName) == ["GreetingCard"])
-        #expect(conformances.map(\.qualifiedName) == ["Feature.GreetingCard"])
+        #expect(collector.structConformances.map(\.simpleName) == ["GreetingCard"])
+        #expect(collector.structConformances.map(\.qualifiedName) == ["Feature.GreetingCard"])
+    }
+
+    @Test("Qualifies a struct declared inside an extension with the extended type's name")
+    func structInsideExtensionGetsQualifiedName() {
+        let names = conformingStructNames(
+            """
+            extension App.Feature {
+                struct GreetingCard: AutoPreviewable {}
+            }
+            """
+        )
+        #expect(names == ["App.Feature.GreetingCard"])
+    }
+
+    @Test("Ignores structs declared locally inside a function, closure, or accessor")
+    func localStructsAreIgnored() {
+        let names = conformingStructNames(
+            """
+            enum Feature {
+                func makeView() {
+                    struct InFunction: AutoPreviewable {}
+                }
+                static let closure = {
+                    struct InClosure: AutoPreviewable {}
+                }
+                var computed: Int {
+                    struct InAccessor: AutoPreviewable {}
+                    return 0
+                }
+            }
+            """
+        )
+        #expect(names.isEmpty)
     }
 
     @Test("Ignores types that don't conform")
     func nonConformingTypeIsIgnored() {
-        let conformances = collect(
+        let names = conformingStructNames(
             """
             struct PlainView: View {
                 var body: some View { EmptyView() }
             }
             """
         )
-        #expect(conformances.isEmpty)
+        #expect(names.isEmpty)
     }
 
-    @Test("Finds multiple conforming types across classes, enums, and actors")
-    func multipleKindsOfDeclarations() {
-        let conformances = collect(
+    @Test("Ignores conforming classes, enums, and actors, but finds structs nested inside them")
+    func onlyStructsAreReported() {
+        let names = conformingStructNames(
             """
             struct StructView: AutoPreviewable {}
-            class ClassView: AutoPreviewable {}
+            class ClassView: AutoPreviewable {
+                struct Nested: AutoPreviewable {}
+            }
             enum EnumView: AutoPreviewable {}
             actor ActorView: AutoPreviewable {}
             """
         )
-        #expect(Set(conformances.map(\.simpleName)) == ["StructView", "ClassView", "EnumView", "ActorView"])
+        #expect(names == ["ClassView.Nested", "StructView"])
+    }
+
+    @Test("Reports a struct only once, even if declared conforming more than once")
+    func duplicatesAreMerged() {
+        let names = conformingStructNames(
+            """
+            struct GreetingCard: AutoPreviewable {}
+            extension GreetingCard: AutoPreviewable {}
+            """
+        )
+        #expect(names == ["GreetingCard"])
     }
 }
 

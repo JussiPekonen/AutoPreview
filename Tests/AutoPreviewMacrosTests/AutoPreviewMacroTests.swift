@@ -19,7 +19,7 @@ struct AutoPreviewMacroTests {
         "AutoPreview": AutoPreviewMacro.self
     ]
 
-    @Test("Expands to the #Preview(arguments:) form as a peer declaration")
+    @Test("Expands to the #Preview(arguments:) form after the struct")
     func expansion() {
         assertMacroExpansion(
             """
@@ -39,22 +39,25 @@ struct AutoPreviewMacroTests {
         )
     }
 
-    @Test("Works when attached to a class, enum, or actor declaration too")
-    func expansionOnOtherDeclarationKinds() {
+    @Test("Attaching to a class, enum, or actor emits an error and expands to nothing", arguments: ["class", "enum", "actor"])
+    func nonStructTypeEmitsDiagnostic(keyword: String) {
         assertMacroExpansion(
             """
             @AutoPreview
-            actor GreetingCard {
+            \(keyword) GreetingCard {
             }
             """,
             expandedSource: """
-            actor GreetingCard {
-            }
-
-            #Preview("GreetingCard", arguments: GreetingCard.previewData) { item in
-                GreetingCard.previewBuilder(data: item.data)
+            \(keyword) GreetingCard {
             }
             """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@AutoPreview can only be attached to a struct or an extension of a struct",
+                    line: 1,
+                    column: 1
+                )
+            ],
             macros: testMacros
         )
     }
@@ -83,7 +86,7 @@ struct AutoPreviewMacroTests {
         )
     }
 
-    @Test("Works when attached to an extension declaring AutoPreviewable conformance")
+    @Test("Expands after an extension declaring AutoPreviewable conformance")
     func expansionOnExtension() {
         assertMacroExpansion(
             """
@@ -175,7 +178,7 @@ struct AutoPreviewMacroTests {
             """,
             diagnostics: [
                 DiagnosticSpec(
-                    message: "@AutoPreview can only be attached to a struct, class, enum, actor, or extension declaration",
+                    message: "@AutoPreview can only be attached to a struct or an extension of a struct",
                     line: 1,
                     column: 1
                 )
@@ -193,7 +196,7 @@ struct AutoPreviewMacroTests {
         "AutoPreview": AutoPreviewMacro.self
     ]
 
-    @Test("Expands to the legacy PreviewProvider form as a peer declaration on this toolchain")
+    @Test("Expands to the legacy PreviewProvider form after the struct on this toolchain")
     func expansion() {
         assertMacroExpansion(
             """
@@ -215,29 +218,30 @@ struct AutoPreviewMacroTests {
         )
     }
 
-    @Test("Works when attached to a class, enum, or actor declaration too")
-    func expansionOnOtherDeclarationKinds() {
+    @Test("Attaching to a class, enum, or actor emits an error and expands to nothing", arguments: ["class", "enum", "actor"])
+    func nonStructTypeEmitsDiagnostic(keyword: String) {
         assertMacroExpansion(
             """
             @AutoPreview
-            actor GreetingCard {
+            \(keyword) GreetingCard {
             }
             """,
             expandedSource: """
-            actor GreetingCard {
-            }
-
-            struct GreetingCard_Previews: PreviewProvider {
-                static var previews: some View {
-                    GreetingCard.autoPreview()
-                }
+            \(keyword) GreetingCard {
             }
             """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@AutoPreview can only be attached to a struct or an extension of a struct",
+                    line: 1,
+                    column: 1
+                )
+            ],
             macros: testMacros
         )
     }
 
-    @Test("Names a nested type's struct <super>_<sub>_PreviewProvider, nested inside it")
+    @Test("Names a nested struct's PreviewProvider after the struct alone, right after it inside the enclosing type")
     func expansionOnNestedType() {
         assertMacroExpansion(
             """
@@ -250,29 +254,7 @@ struct AutoPreviewMacroTests {
             expandedSource: """
             enum Feature {
                 struct GreetingCard {
-
-                    struct Feature_GreetingCard_PreviewProvider: PreviewProvider {
-                        static var previews: some View {
-                            GreetingCard.autoPreview()
-                        }
-                    }
                 }
-            }
-            """,
-            macros: testMacros
-        )
-    }
-
-    @Test("Works when attached to an extension declaring AutoPreviewable conformance")
-    func expansionOnExtension() {
-        assertMacroExpansion(
-            """
-            @AutoPreview
-            extension GreetingCard: AutoPreviewable {
-            }
-            """,
-            expandedSource: """
-            extension GreetingCard: AutoPreviewable {
 
                 struct GreetingCard_Previews: PreviewProvider {
                     static var previews: some View {
@@ -285,21 +267,21 @@ struct AutoPreviewMacroTests {
         )
     }
 
-    @Test("Refers to a type extended by its qualified name, exactly as the extension itself wrote it")
-    func expansionOnQualifiedExtension() {
+    @Test("Expands after an extension declaring AutoPreviewable conformance, with a unique struct name")
+    func expansionOnExtension() {
         assertMacroExpansion(
             """
             @AutoPreview
-            extension Feature.GreetingCard: AutoPreviewable {
+            extension GreetingCard: AutoPreviewable {
             }
             """,
             expandedSource: """
-            extension Feature.GreetingCard: AutoPreviewable {
+            extension GreetingCard: AutoPreviewable {
+            }
 
-                struct Feature_GreetingCard_PreviewProvider: PreviewProvider {
-                    static var previews: some View {
-                        Feature.GreetingCard.autoPreview()
-                    }
+            struct __macro_local_21GreetingCard_PreviewsfMu_: PreviewProvider {
+                static var previews: some View {
+                    GreetingCard.autoPreview()
                 }
             }
             """,
@@ -319,7 +301,7 @@ struct AutoPreviewMacroTests {
             """,
             diagnostics: [
                 DiagnosticSpec(
-                    message: "@AutoPreview can only be attached to a struct, class, enum, actor, or extension declaration",
+                    message: "@AutoPreview can only be attached to a struct or an extension of a struct",
                     line: 1,
                     column: 1
                 )

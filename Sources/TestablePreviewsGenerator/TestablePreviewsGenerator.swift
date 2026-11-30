@@ -9,7 +9,7 @@ struct TestablePreviewsGenerator {
     static func main() throws {
         let (outputPath, inputPaths) = try parseArguments(Array(CommandLine.arguments.dropFirst()))
 
-        var conformingTypeNames: [String] = []
+        var collectors: [AutoPreviewableConformanceCollector] = []
 
         for inputPath in inputPaths {
             // Best-effort per file: a single unreadable/unparseable file
@@ -19,14 +19,17 @@ struct TestablePreviewsGenerator {
                 continue
             }
 
-            // Find every type in this file that conforms to
-            // AutoPreviewable, and its fully namespaced name.
+            // Find every AutoPreviewable conformance in this file, and every
+            // struct it declares. Extensions are only resolved to structs
+            // once all files are parsed, since an extension and the struct
+            // it extends are often in different files.
             let tree = Parser.parse(source: source)
             let collector = AutoPreviewableConformanceCollector()
             collector.walk(tree)
-            conformingTypeNames.append(contentsOf: collector.discoveredConformances.map(\.qualifiedName))
+            collectors.append(collector)
         }
 
+        let conformingTypeNames = AutoPreviewableConformanceCollector.conformingStructNames(in: collectors)
         let generatedSource = GeneratedSourceBuilder.makeSource(conformingTypeNames: conformingTypeNames)
         try generatedSource.write(toFile: outputPath, atomically: true, encoding: .utf8)
     }

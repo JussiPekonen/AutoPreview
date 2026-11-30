@@ -26,30 +26,35 @@
 ///         }
 ///     }
 ///
-/// `@AutoPreview` can be attached to any struct, class, enum, or actor
-/// declaration — or to an `extension` declaring the type's
-/// `AutoPreviewable` conformance instead, if that's where
-/// `previewData`/`previewBuilder(data:)` are actually implemented:
+/// `@AutoPreview` can be attached to a struct declaration — or to an
+/// `extension` of a struct declaring its `AutoPreviewable` conformance
+/// instead, if that's where `previewData`/`previewBuilder(data:)` are
+/// actually implemented:
 ///
 ///     @AutoPreview
 ///     extension MyView: AutoPreviewable {
 ///         ...
 ///     }
 ///
+/// Either way, the generated code is inserted right *after* the struct or
+/// extension, never inside its body. Attaching it to anything else (a
+/// class, enum, actor, or a non-type declaration) is a compile error.
+///
 /// Unlike a freestanding macro, an attached one has no generic parameter
 /// to additionally constrain to `AutoPreviewable` — attaching it to a
-/// type (or extension) that doesn't conform simply fails to compile once
+/// struct (or extension) that doesn't conform simply fails to compile once
 /// the generated code above references
 /// `previewData`/`previewBuilder(data:)` on it.
 ///
-/// Below Swift 6.4, a nested type's struct is named
-/// `<super>_<sub>_PreviewProvider` instead (`Feature.MyView` gets
-/// `Feature_MyView_PreviewProvider`). For an extension or a nested type,
-/// the struct is nested inside it (`MyView.MyView_Previews`,
-/// `Feature.MyView.Feature_MyView_PreviewProvider`), since a peer of one
-/// of those can't be given a name derived from the type.
+/// Below Swift 6.4, a nested struct's `PreviewProvider` is named after the
+/// struct alone, with no prefix from the enclosing type
+/// (`Feature.MyView` gets `MyView_Previews`, declared right after it
+/// inside `Feature`). The `PreviewProvider` struct generated after an
+/// extension gets a compiler-generated unique name rather than
+/// `MyView_Previews`: a declaration generated at file scope can only be
+/// named after the declaration it's attached to, and an extension has no
+/// name of its own.
 @attached(peer, names: suffixed(_Previews))
-@attached(member, names: arbitrary)
 public macro AutoPreview() =
     #externalMacro(
         module: "AutoPreviewMacros",
