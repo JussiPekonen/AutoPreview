@@ -31,6 +31,7 @@ struct AutoPreviewMacroTests {
             struct GreetingCard {
             }
 
+            @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
             #Preview("GreetingCard", arguments: GreetingCard.previewData) { item in
                 GreetingCard.previewBuilder(data: item.data)
             }
@@ -77,6 +78,7 @@ struct AutoPreviewMacroTests {
                 struct GreetingCard {
                 }
 
+                @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
                 #Preview("GreetingCard", arguments: GreetingCard.previewData) { item in
                     GreetingCard.previewBuilder(data: item.data)
                 }
@@ -98,6 +100,7 @@ struct AutoPreviewMacroTests {
             extension GreetingCard: AutoPreviewable {
             }
 
+            @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
             #Preview("GreetingCard", arguments: GreetingCard.previewData) { item in
                 GreetingCard.previewBuilder(data: item.data)
             }
@@ -118,6 +121,7 @@ struct AutoPreviewMacroTests {
             extension Feature.GreetingCard: AutoPreviewable {
             }
 
+            @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
             #Preview("Feature.GreetingCard", arguments: Feature.GreetingCard.previewData) { item in
                 Feature.GreetingCard.previewBuilder(data: item.data)
             }
@@ -138,6 +142,7 @@ struct AutoPreviewMacroTests {
             struct `Greeting Card` {
             }
 
+            @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
             #Preview("Greeting Card", arguments: `Greeting Card`.previewData) { item in
                 `Greeting Card`.previewBuilder(data: item.data)
             }
@@ -158,6 +163,7 @@ struct AutoPreviewMacroTests {
             extension Feature.`Greeting Card`: AutoPreviewable {
             }
 
+            @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
             #Preview("Feature.Greeting Card", arguments: Feature.`Greeting Card`.previewData) { item in
                 Feature.`Greeting Card`.previewBuilder(data: item.data)
             }

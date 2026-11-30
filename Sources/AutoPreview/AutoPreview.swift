@@ -14,6 +14,7 @@
 ///
 /// On Swift 6.4 or newer:
 ///
+///     @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 ///     #Preview("MyView", arguments: MyView.previewData) { item in
 ///         MyView.previewBuilder(data: item.data)
 ///     }

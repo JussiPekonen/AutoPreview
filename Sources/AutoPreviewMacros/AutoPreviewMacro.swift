@@ -44,6 +44,11 @@ import SwiftSyntaxMacros
 /// 26.0, *)`. `arguments:` takes a concrete `[T]` array — which is
 /// exactly what `AutoPreviewable.previewData` already is.
 ///
+/// The generated `#Preview` repeats that same `@available` attribute, so
+/// a target whose deployment target is older than those versions still
+/// compiles: the preview is simply only available on OS versions that
+/// have the overload, rather than an error at every `@AutoPreview` use.
+///
 /// Since `@AutoPreview` is attached rather than freestanding, there's no
 /// generic type parameter to constrain the way a freestanding macro's
 /// `<T: AutoPreviewable>(_ type: T.Type)` argument could — the compiler
@@ -77,6 +82,7 @@ public struct AutoPreviewMacro: PeerMacro, Sendable {
         #if swift(>=6.4)
         return [
             """
+            @available(iOS 26.0, macOS 27.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
             #Preview(\(literal: AutoPreviewMacroArgument.previewTitle(forType: typeName)), arguments: \(raw: typeName).previewData) { item in
                 \(raw: typeName).previewBuilder(data: item.data)
             }
